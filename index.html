@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberVault | Permanent Cloud Gallery</title>
+    <style>
+        :root {
+            --bg-dark: #080c14;
+            --card-bg: #101726;
+            --primary-cyan: #00ffd5;
+            --accent-red: #ff0055;
+            --text-light: #e0f7fa;
+            --text-dim: #88a0a8;
+            --border-glow: rgba(0, 255, 213, 0.3);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Consolas', sans-serif; }
+        body { background-color: var(--bg-dark); color: var(--text-light); min-height: 100vh; padding-bottom: 50px; }
+
+        header {
+            background: rgba(16, 23, 38, 0.9);
+            border-bottom: 2px solid var(--primary-cyan);
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 0 15px var(--border-glow);
+        }
+
+        header h1 { color: var(--primary-cyan); text-shadow: 0 0 10px var(--primary-cyan); }
+
+        .container { max-width: 1200px; margin: 30px auto; padding: 0 20px; }
+
+        .upload-card {
+            background: var(--card-bg);
+            border: 2px dashed var(--primary-cyan);
+            border-radius: 10px;
+            padding: 40px 20px;
+            text-align: center;
+            box-shadow: 0 0 20px var(--border-glow);
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .upload-card:hover { background: rgba(0, 255, 213, 0.05); }
+
+        .btn-upload {
+            padding: 12px 30px;
+            background: transparent;
+            color: var(--primary-cyan);
+            border: 2px solid var(--primary-cyan);
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            margin-top: 15px;
+        }
+
+        .btn-upload:hover { background: var(--primary-cyan); color: var(--bg-dark); }
+
+        .status-msg { margin-top: 15px; color: var(--primary-cyan); font-weight: bold; }
+
+        .section-title { color: var(--primary-cyan); border-left: 4px solid var(--primary-cyan); padding-left: 15px; margin: 40px 0 20px; }
+
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .media-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-glow);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .media-preview { width: 100%; height: 200px; object-fit: cover; background: #000; display: block; }
+        .media-info { padding: 12px 15px; background: rgba(0, 0, 0, 0.4); }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>CLOUD MEDIA VAULT</h1>
+        <p>Permanent Live Cloud Database Powered Gallery</p>
+    </header>
+
+    <div class="container">
+
+        <!-- Upload Box -->
+        <div class="upload-card">
+            <div style="font-size: 3rem;">☁️</div>
+            <h3>Upload Media to Cloud</h3>
+            <p>Select Photos or Videos to save permanently</p>
+            
+            <input type="file" id="fileInput" accept="image/*,video/*" style="display:none">
+            <button class="btn-upload" onclick="document.getElementById('fileInput').click()">CHOOSE & UPLOAD</button>
+            <div class="status-msg" id="statusMsg"></div>
+        </div>
+
+        <!-- Live Cloud Gallery -->
+        <h2 class="section-title">Live Cloud Gallery</h2>
+        <div class="gallery-grid" id="galleryGrid">
+            <!-- Dynamic Media Items will appear here -->
+        </div>
+
+    </div>
+
+    <!-- Firebase SDK Modules (v10) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+        import { getFirestore, collection, addDoc, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // ⚠️ AAPNI FIREBASE CONFIG KEYS YAHAN PASTE KAREIN
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const storage = getStorage(app);
+        const db = getFirestore(app);
+
+        const fileInput = document.getElementById('fileInput');
+        const statusMsg = document.getElementById('statusMsg');
+        const galleryGrid = document.getElementById('galleryGrid');
+
+        // File Selection & Auto Upload
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            statusMsg.innerText = "Uploading to Google Cloud... Please wait.";
+
+            try {
+                // 1. Upload file to Firebase Storage
+                const storageRef = ref(storage, 'uploads/' + Date.now() + '_' + file.name);
+                await uploadBytes(storageRef, file);
+                const fileURL = await getDownloadURL(storageRef);
+
+                // 2. Save metadata to Firestore Database
+                await addDoc(collection(db, "mediaGallery"), {
+                    url: fileURL,
+                    type: file.type.startsWith('video/') ? 'video' : 'image',
+                    name: file.name,
+                    timestamp: new Date()
+                });
+
+                statusMsg.innerText = "✅ Upload Successful!";
+                loadGallery(); // Refresh Gallery
+            } catch (error) {
+                console.error(error);
+                statusMsg.innerText = "❌ Upload Failed! Check Firebase Rules & Config.";
+            }
+        });
+
+        // Fetch & Load Media from Database
+        async function loadGallery() {
+            galleryGrid.innerHTML = "Loading media from server...";
+            try {
+                const q = query(collection(db, "mediaGallery"), orderBy("timestamp", "desc"));
+                const querySnapshot = await getDocs(q);
+                
+                galleryGrid.innerHTML = ""; // Clear loader
+
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    const card = document.createElement('div');
+                    card.className = 'media-card';
+
+                    let mediaHtml = data.type === 'video'
+                        ? `<video src="${data.url}" controls class="media-preview"></video>`
+                        : `<img src="${data.url}" class="media-preview">`;
+
+                    card.innerHTML = `
+                        ${mediaHtml}
+                        <div class="media-info">
+                            <div style="font-size:0.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${data.name}</div>
+                        </div>
+                    `;
+                    galleryGrid.appendChild(card);
+                });
+            } catch (err) {
+                galleryGrid.innerHTML = "Error loading gallery items.";
+            }
+        }
+
+        // Initial Load on Page Open
+        loadGallery();
+    </script>
+</body>
+</html>
